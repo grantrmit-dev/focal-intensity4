@@ -1,0 +1,728 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Focal Intensity 4 — Aperture + 3D</title>
+  <script src="https://cdn.plot.ly/plotly-2.32.0.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: Inter, Arial, sans-serif; }
+    body { background: #0f172a; color: #e2e8f0; min-height: 100vh; }
+
+    header {
+      background: #1e293b; padding: 14px 24px;
+      border-bottom: 1px solid #334155;
+      display: flex; align-items: center; gap: 12px;
+    }
+    header h1 { font-size: 1.2rem; font-weight: 600; color: #f1f5f9; }
+    header span { font-size: 0.8rem; color: #64748b; }
+
+    .layout { display: grid; grid-template-columns: 280px 1fr; height: calc(100vh - 53px); }
+
+    /* ── Sidebar ── */
+    .sidebar {
+      background: #1e293b; border-right: 1px solid #334155;
+      padding: 16px; overflow-y: auto;
+      display: flex; flex-direction: column; gap: 14px;
+    }
+    .section-title {
+      font-size: 0.7rem; font-weight: 600; text-transform: uppercase;
+      letter-spacing: .08em; color: #64748b; margin-bottom: 4px;
+    }
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field label { font-size: 0.8rem; color: #94a3b8; }
+    .field input, .field select {
+      background: #0f172a; border: 1px solid #334155; border-radius: 6px;
+      color: #e2e8f0; padding: 7px 10px; font-size: 0.85rem; width: 100%;
+    }
+    .field input[type="range"] { padding: 4px 0; cursor: pointer; accent-color: #3b82f6; }
+    .field input:focus, .field select:focus { outline: none; border-color: #3b82f6; }
+    .hint { font-size: 0.72rem; color: #475569; }
+    .range-row { display: flex; justify-content: space-between; font-size: 0.72rem; color: #475569; margin-top: 2px; }
+
+    .btn-run {
+      width: 100%; padding: 10px; border-radius: 8px; border: none;
+      background: #3b82f6; color: #fff; font-size: 0.9rem; font-weight: 600;
+      cursor: pointer; transition: background .15s;
+    }
+    .btn-run:hover:not(:disabled) { background: #2563eb; }
+    .btn-run:disabled { background: #1e40af; cursor: not-allowed; opacity: .7; }
+
+    .btn-view {
+      padding: 7px 0; border-radius: 6px; border: 1px solid #334155;
+      background: #0f172a; color: #94a3b8; font-size: 0.82rem; font-weight: 600;
+      cursor: pointer; transition: all .15s;
+    }
+    .btn-view:hover { border-color: #3b82f6; color: #e2e8f0; }
+    .btn-view.active { background: #1d4ed8; border-color: #3b82f6; color: #fff; }
+
+    .status-bar { font-size: 0.78rem; color: #64748b; text-align: center; min-height: 18px; }
+    .status-bar.error { color: #f87171; }
+    .status-bar.ok    { color: #4ade80; }
+
+    .progress-area { display: none; }
+    .progress-label { font-size: 0.78rem; color: #94a3b8; text-align: center; margin-bottom: 6px; }
+    .progress-track { background: #334155; border-radius: 4px; height: 6px; overflow: hidden; }
+    .progress-fill  { height: 100%; background: #3b82f6; width: 0%; transition: width .2s; border-radius: 4px; }
+
+    /* ── Main area ── */
+    .main { display: flex; flex-direction: column; overflow: hidden; }
+
+    /* ── Tabs ── */
+    .tabs {
+      display: flex; gap: 2px; background: #0f172a;
+      border-bottom: 1px solid #334155; padding: 0 16px;
+      flex-shrink: 0;
+    }
+    .tab-btn {
+      padding: 10px 20px; font-size: 0.85rem; font-weight: 600;
+      border: none; background: transparent; color: #64748b;
+      cursor: pointer; border-bottom: 2px solid transparent;
+      transition: all .15s;
+    }
+    .tab-btn:hover  { color: #94a3b8; }
+    .tab-btn.active { color: #3b82f6; border-bottom-color: #3b82f6; }
+
+    /* ── Tab panels ── */
+    .tab-panel { display: none; flex: 1; overflow: hidden; }
+    .tab-panel.active { display: flex; flex-direction: column; }
+
+    /* ── Aperture panel ── */
+    #aperturePanel {
+      flex: 1; display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 8px; padding: 12px;
+      background: #0f172a; overflow: hidden;
+    }
+    .ap-cell {
+      background: #1e293b; border: 1px solid #334155; border-radius: 8px;
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+    .ap-title {
+      padding: 8px 12px; font-size: 0.75rem; font-weight: 600;
+      color: #94a3b8; text-transform: uppercase; letter-spacing: .06em;
+      border-bottom: 1px solid #334155; flex-shrink: 0;
+    }
+    .ap-plot { flex: 1; min-height: 0; }
+
+    /* ── 3D panel ── */
+    #focalPanel { flex: 1; position: relative; }
+    #plot3d { width: 100%; height: 100%; }
+    .welcome {
+      position: absolute; inset: 0;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 12px; color: #475569; pointer-events: none;
+    }
+    .welcome .icon { font-size: 3.5rem; opacity: .4; }
+    .welcome p { font-size: 0.9rem; }
+
+    /* ── Loader ── */
+    .loader {
+      position: fixed; inset: 0; background: rgba(15,23,42,.88);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 16px; z-index: 999;
+    }
+    .loader.hidden { display: none; }
+    .spinner {
+      width: 44px; height: 44px; border: 4px solid #334155;
+      border-top-color: #3b82f6; border-radius: 50%;
+      animation: spin .8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .loader-msg { font-size: 0.9rem; color: #94a3b8; }
+
+    @media (max-width: 900px) {
+      .layout { grid-template-columns: 1fr; }
+      .sidebar { height: auto; }
+      #aperturePanel { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>Focal Intensity 4</h1>
+  <span>Aperture field (amplitude · phase · polarization) + 3D vectorial Debye focal volume</span>
+</header>
+
+<div class="layout">
+
+  <!-- ── Sidebar ── -->
+  <aside class="sidebar">
+    <div>
+      <div class="section-title">Optical Parameters</div>
+      <div style="display:grid;gap:8px;">
+        <div class="field">
+          <label>Wavelength (nm)</label>
+          <input type="number" id="wl" value="800" min="200" max="2000" step="10" />
+        </div>
+        <div class="field">
+          <label>Numerical Aperture (NA)</label>
+          <input type="number" id="NA" value="1.4" min="0.1" max="2.0" step="0.05" />
+        </div>
+        <div class="field">
+          <label>Refractive Index (n)</label>
+          <input type="number" id="n" value="1.514" min="1.0" max="3.0" step="0.001" />
+          <span class="hint">Oil: 1.514 · Water: 1.33 · Air: 1.0</span>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-title">Beam Parameters</div>
+      <div style="display:grid;gap:8px;">
+        <div class="field">
+          <label>Polarisation</label>
+          <select id="polarization">
+            <option value="Linear">Linear</option>
+            <option value="Circular" selected>Circular</option>
+            <option value="Radial">Radial</option>
+            <option value="Azimuthal">Azimuthal</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Topological Charge (m)</label>
+          <input type="number" id="m" value="0" min="-5" max="5" step="1" />
+          <span class="hint">0 = plane wave</span>
+        </div>
+        <div class="field">
+          <label>Annular Aperture (ε, 0–1)</label>
+          <input type="number" id="e" value="0" min="0" max="0.99" step="0.05" />
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-title">Aperture Display</div>
+      <div style="display:grid;gap:8px;">
+        <div class="field">
+          <label>Arrow Density — <span id="arrowDensVal">12</span></label>
+          <input type="range" id="arrowDens" min="6" max="24" step="2" value="12" />
+          <div class="range-row"><span>sparse</span><span>dense</span></div>
+        </div>
+        <div class="field">
+          <label>Arrow Scale — <span id="arrowScaleVal">0.08</span></label>
+          <input type="range" id="arrowScale" min="0.03" max="0.18" step="0.01" value="0.08" />
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-title">3D Calculation Region</div>
+      <div style="display:grid;gap:8px;">
+        <div class="field">
+          <label>XY half-width (µm)</label>
+          <input type="number" id="xy_extent" value="1.0" min="0.1" max="5" step="0.1" />
+        </div>
+        <div class="field">
+          <label>Z half-width (µm)</label>
+          <input type="number" id="z_extent" value="1.5" min="0.1" max="10" step="0.1" />
+        </div>
+        <div class="field">
+          <label>XY Resolution</label>
+          <select id="re">
+            <option value="20">20 × 20 (fast)</option>
+            <option value="30" selected>30 × 30</option>
+            <option value="40">40 × 40</option>
+            <option value="50">50 × 50 (slow)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Z Slices</label>
+          <select id="nz">
+            <option value="10">10 slices (fast)</option>
+            <option value="15" selected>15 slices</option>
+            <option value="20">20 slices</option>
+            <option value="25">25 slices</option>
+            <option value="30">30 slices (slow)</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-title">3D Display</div>
+      <div style="display:grid;gap:10px;">
+        <div class="field">
+          <label>Render Mode</label>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+            <button class="btn-view active" id="btnVolume">Volume</button>
+            <button class="btn-view" id="btnIso">Isosurface</button>
+          </div>
+        </div>
+        <div class="field">
+          <label>Colormap</label>
+          <select id="colormap">
+            <option value="Jet" selected>Jet</option>
+            <option value="Hot">Hot</option>
+            <option value="Viridis">Viridis</option>
+            <option value="Plasma">Plasma</option>
+            <option value="Inferno">Inferno</option>
+            <option value="RdBu">RdBu</option>
+            <option value="Rainbow">Rainbow</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Min Intensity — <span id="isominVal">0.10</span></label>
+          <input type="range" id="isomin" min="0.01" max="0.90" step="0.01" value="0.10" />
+          <div class="range-row"><span>0.01</span><span>0.90</span></div>
+        </div>
+        <div class="field" id="opacityField">
+          <label>Opacity — <span id="opacityVal">0.15</span></label>
+          <input type="range" id="opacity" min="0.02" max="0.60" step="0.01" value="0.15" />
+        </div>
+        <div class="field" id="isoCountField" style="display:none;">
+          <label>Iso Surfaces — <span id="isoCountVal">5</span></label>
+          <input type="range" id="isoCount" min="1" max="10" step="1" value="5" />
+        </div>
+      </div>
+    </div>
+
+    <button class="btn-run" id="btnRun" disabled>Loading Python…</button>
+    <div class="progress-area" id="progressArea">
+      <div class="progress-label" id="progressLabel">Computing…</div>
+      <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+    </div>
+    <div class="status-bar" id="statusBar">Initialising Pyodide…</div>
+  </aside>
+
+  <!-- ── Main ── -->
+  <main class="main">
+    <div class="tabs">
+      <button class="tab-btn active" id="tabAperture" onclick="switchTab('aperture')">Aperture</button>
+      <button class="tab-btn"        id="tabFocal"    onclick="switchTab('focal')">Focal Field 3D</button>
+    </div>
+
+    <!-- Aperture tab -->
+    <div class="tab-panel active" id="panelAperture">
+      <div id="aperturePanel">
+        <div class="ap-cell">
+          <div class="ap-title">Amplitude</div>
+          <div class="ap-plot" id="plotAmp"></div>
+        </div>
+        <div class="ap-cell">
+          <div class="ap-title">Phase</div>
+          <div class="ap-plot" id="plotPhase"></div>
+        </div>
+        <div class="ap-cell">
+          <div class="ap-title">Polarization</div>
+          <div class="ap-plot" id="plotPol"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Focal Field 3D tab -->
+    <div class="tab-panel" id="panelFocal">
+      <div id="focalPanel">
+        <div class="welcome" id="welcome">
+          <div class="icon">🔬</div>
+          <p>Set parameters and click <strong>Calculate 3D</strong></p>
+          <p style="font-size:0.8rem;">Layer-by-layer XY computation → 3D volume reconstruction</p>
+        </div>
+        <div id="plot3d"></div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<div class="loader" id="loader">
+  <div class="spinner"></div>
+  <div class="loader-msg" id="loaderMsg">Loading Pyodide runtime…</div>
+</div>
+
+<script type="module">
+import { loadPyodide } from 'https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.mjs';
+
+// ── DOM refs ──────────────────────────────────────────────────────────────────
+const statusBar    = document.getElementById('statusBar');
+const btnRun       = document.getElementById('btnRun');
+const loader       = document.getElementById('loader');
+const loaderMsg    = document.getElementById('loaderMsg');
+const progressArea = document.getElementById('progressArea');
+const progressFill = document.getElementById('progressFill');
+const progressLabel= document.getElementById('progressLabel');
+
+function setStatus(msg, cls = '') {
+  statusBar.textContent = msg;
+  statusBar.className = 'status-bar ' + cls;
+}
+
+function setProgress(done, total, msg) {
+  progressArea.style.display = 'block';
+  progressFill.style.width = `${Math.round(100 * done / total)}%`;
+  progressLabel.textContent = msg;
+}
+
+function linspace(a, b, n) {
+  const arr = [];
+  for (let i = 0; i < n; i++) arr.push(a + (b - a) * i / (n - 1));
+  return arr;
+}
+
+// ── Tab switching ─────────────────────────────────────────────────────────────
+window.switchTab = function(tab) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.getElementById('tab' + tab.charAt(0).toUpperCase() + tab.slice(1)).classList.add('active');
+  document.getElementById('panel' + tab.charAt(0).toUpperCase() + tab.slice(1)).classList.add('active');
+  // Resize plots when tab becomes visible
+  if (tab === 'aperture') {
+    ['plotAmp','plotPhase','plotPol'].forEach(id => Plotly.Plots.resize(id));
+  } else {
+    Plotly.Plots.resize('plot3d');
+  }
+};
+
+// ── Pyodide init ──────────────────────────────────────────────────────────────
+let pyodide = null;
+
+async function init() {
+  try {
+    loaderMsg.textContent = 'Loading Pyodide runtime…';
+    pyodide = await loadPyodide();
+    loaderMsg.textContent = 'Installing numpy & scipy…';
+    await pyodide.loadPackage(['numpy', 'scipy']);
+    loaderMsg.textContent = 'Loading physics core…';
+    const src = await (await fetch('focal_core.py')).text();
+    await pyodide.runPythonAsync(src);
+    loader.classList.add('hidden');
+    btnRun.disabled = false;
+    btnRun.textContent = 'Calculate 3D';
+    setStatus('Ready.', 'ok');
+    // Auto-render aperture with default params
+    await renderAperture();
+  } catch (err) {
+    loaderMsg.textContent = 'Error: ' + err.message;
+    setStatus('Init failed: ' + err.message, 'error');
+  }
+}
+init();
+
+// ── Aperture plot helpers ─────────────────────────────────────────────────────
+
+// HSV-like cyclic colorscale for phase (-π … π)
+const PHASE_COLORSCALE = [
+  [0.000, '#ff0000'], [0.167, '#ffff00'], [0.333, '#00ff00'],
+  [0.500, '#00ffff'], [0.667, '#0000ff'], [0.833, '#ff00ff'],
+  [1.000, '#ff0000'],
+];
+
+const AP_LAYOUT_BASE = {
+  paper_bgcolor: '#1e293b',
+  plot_bgcolor:  '#0f172a',
+  margin: { l: 40, r: 20, t: 10, b: 40 },
+  font: { color: '#94a3b8', size: 10 },
+  xaxis: {
+    title: { text: 'u (NA)', font: { size: 10 } },
+    tickfont: { size: 9 }, gridcolor: '#1e293b',
+    zeroline: false, scaleanchor: 'y', scaleratio: 1,
+  },
+  yaxis: {
+    title: { text: 'v (NA)', font: { size: 10 } },
+    tickfont: { size: 9 }, gridcolor: '#1e293b', zeroline: false,
+  },
+};
+
+function apLayout(extra = {}) {
+  return Object.assign({}, AP_LAYOUT_BASE, extra);
+}
+
+// Build quiver arrow traces from polarization vectors
+function buildQuiverTraces(u, v, px, py, mask, nArrows, scale) {
+  const n = u.length;
+  // Pick evenly spaced sample indices
+  const step = Math.max(1, Math.floor(n / nArrows));
+  const lineX = [], lineY = [];
+  const headX = [], headY = [];
+
+  for (let j = 0; j < n; j += step) {
+    for (let i = 0; i < n; i += step) {
+      if (!mask[j][i]) continue;
+      const x0 = u[i], y0 = v[j];
+      const dx = px[j][i] * scale;
+      const dy = py[j][i] * scale;
+      // Arrow shaft
+      lineX.push(x0 - dx / 2, x0 + dx / 2, null);
+      lineY.push(y0 - dy / 2, y0 + dy / 2, null);
+      // Arrowhead: small triangle at tip
+      const hx = x0 + dx / 2, hy = y0 + dy / 2;
+      const len = Math.sqrt(dx * dx + dy * dy) || 1e-10;
+      const ux = dx / len, uy = dy / len;       // unit forward
+      const lx = -uy, ly = ux;                  // unit left perp
+      const hs = scale * 0.35;                  // head size
+      headX.push(hx, hx - ux * hs + lx * hs * 0.5, hx - ux * hs - lx * hs * 0.5, hx, null);
+      headY.push(hy, hy - uy * hs + ly * hs * 0.5, hy - uy * hs - ly * hs * 0.5, hy, null);
+    }
+  }
+
+  return [
+    { type: 'scatter', x: lineX, y: lineY, mode: 'lines',
+      line: { color: 'rgba(255,255,255,0.85)', width: 1.2 },
+      hoverinfo: 'skip', showlegend: false },
+    { type: 'scatter', x: headX, y: headY, mode: 'lines',
+      line: { color: 'rgba(255,255,255,0.85)', width: 1.2 },
+      fill: 'toself', fillcolor: 'rgba(255,255,255,0.7)',
+      hoverinfo: 'skip', showlegend: false },
+  ];
+}
+
+// Circle outline trace (aperture boundary)
+function circleTrace(r, color = 'rgba(255,255,255,0.4)') {
+  const N = 200;
+  const x = [], y = [];
+  for (let i = 0; i <= N; i++) {
+    const a = 2 * Math.PI * i / N;
+    x.push(r * Math.cos(a)); y.push(r * Math.sin(a));
+  }
+  return { type: 'scatter', x, y, mode: 'lines',
+    line: { color, width: 1.5, dash: 'dot' },
+    hoverinfo: 'skip', showlegend: false };
+}
+
+async function renderAperture() {
+  if (!pyodide) return;
+  const p = getParams();
+  const reAp = 80; // aperture grid resolution (fast)
+  const nArrows = parseInt(document.getElementById('arrowDens').value);
+  const arrowScale = parseFloat(document.getElementById('arrowScale').value);
+
+  try {
+    pyodide.globals.set('_ap_json', JSON.stringify({
+      wl: p.wl, NA: p.NA, n: p.n, m: p.m, e: p.e,
+      re: reAp, polarization: p.polarization
+    }));
+    const resJson = await pyodide.runPythonAsync(`
+import json as _j
+_ap = _j.loads(_ap_json)
+_j.dumps(compute_aperture(
+    wl=_ap['wl'], NA=_ap['NA'], n=_ap['n'], m=int(_ap['m']),
+    e=_ap['e'], re=int(_ap['re']), polarization=_ap['polarization']
+))
+`);
+    const d = JSON.parse(resJson);
+    const u = d.u, v = d.v;
+
+    // ── Amplitude heatmap ──
+    const ampTrace = {
+      type: 'heatmap', z: d.amplitude, x: u, y: v,
+      colorscale: 'Hot', showscale: true, zmin: 0, zmax: 1,
+      colorbar: { thickness: 12, len: 0.8, tickfont: { size: 8, color: '#94a3b8' } },
+      hovertemplate: 'u: %{x:.2f}<br>v: %{y:.2f}<br>Amp: %{z:.3f}<extra></extra>',
+    };
+    Plotly.react('plotAmp',
+      [ampTrace, circleTrace(1.0), ...(p.e > 0 ? [circleTrace(p.e, 'rgba(100,180,255,0.5)')] : [])],
+      apLayout(), { responsive: true });
+
+    // ── Phase heatmap ──
+    const phaseTrace = {
+      type: 'heatmap', z: d.phase, x: u, y: v,
+      colorscale: PHASE_COLORSCALE, showscale: true,
+      zmin: -Math.PI, zmax: Math.PI,
+      colorbar: {
+        thickness: 12, len: 0.8, tickfont: { size: 8, color: '#94a3b8' },
+        tickvals: [-Math.PI, -Math.PI/2, 0, Math.PI/2, Math.PI],
+        ticktext: ['-π', '-π/2', '0', 'π/2', 'π'],
+      },
+      hovertemplate: 'u: %{x:.2f}<br>v: %{y:.2f}<br>Phase: %{z:.3f} rad<extra></extra>',
+    };
+    Plotly.react('plotPhase',
+      [phaseTrace, circleTrace(1.0), ...(p.e > 0 ? [circleTrace(p.e, 'rgba(100,180,255,0.5)')] : [])],
+      apLayout(), { responsive: true });
+
+    // ── Polarization: amplitude bg + quiver arrows ──
+    const polBg = {
+      type: 'heatmap', z: d.amplitude, x: u, y: v,
+      colorscale: [[0,'#0f172a'],[1,'#1e3a5f']], showscale: false,
+      hoverinfo: 'skip',
+    };
+    const quivers = buildQuiverTraces(u, v, d.px, d.py, d.mask, nArrows, arrowScale);
+    Plotly.react('plotPol',
+      [polBg, ...quivers, circleTrace(1.0), ...(p.e > 0 ? [circleTrace(p.e, 'rgba(100,180,255,0.5)')] : [])],
+      apLayout(), { responsive: true });
+
+  } catch (err) {
+    console.error('Aperture render error:', err);
+  }
+}
+
+// ── 3D state ──────────────────────────────────────────────────────────────────
+let renderMode = 'volume';
+let lastVolumeData = null;
+
+document.getElementById('btnVolume').addEventListener('click', () => setMode('volume'));
+document.getElementById('btnIso').addEventListener('click',    () => setMode('isosurface'));
+
+function setMode(mode) {
+  renderMode = mode;
+  document.getElementById('btnVolume').classList.toggle('active', mode === 'volume');
+  document.getElementById('btnIso').classList.toggle('active',    mode === 'isosurface');
+  document.getElementById('opacityField').style.display   = mode === 'volume'     ? '' : 'none';
+  document.getElementById('isoCountField').style.display  = mode === 'isosurface' ? '' : 'none';
+  if (lastVolumeData) render3D(lastVolumeData);
+}
+
+['isomin','opacity','isoCount','colormap'].forEach(id => {
+  document.getElementById(id).addEventListener('input', () => {
+    const el = document.getElementById(id);
+    const valEl = document.getElementById(id + 'Val');
+    if (valEl) valEl.textContent = parseFloat(el.value).toFixed(id === 'isoCount' ? 0 : 2);
+    if (lastVolumeData) render3D(lastVolumeData);
+  });
+});
+
+// Live aperture update on parameter change
+['wl','NA','n','m','e','polarization','arrowDens','arrowScale'].forEach(id => {
+  const el = document.getElementById(id);
+  const event = (id === 'arrowDens' || id === 'arrowScale') ? 'input' : 'change';
+  el.addEventListener(event, () => {
+    // Update displayed values for range sliders
+    if (id === 'arrowDens')  document.getElementById('arrowDensVal').textContent  = el.value;
+    if (id === 'arrowScale') document.getElementById('arrowScaleVal').textContent = parseFloat(el.value).toFixed(2);
+    if (pyodide) renderAperture();
+  });
+});
+
+// ── Get current params ────────────────────────────────────────────────────────
+function getParams() {
+  return {
+    wl:           parseFloat(document.getElementById('wl').value)         * 1e-9,
+    NA:           parseFloat(document.getElementById('NA').value),
+    n:            parseFloat(document.getElementById('n').value),
+    m:            parseInt  (document.getElementById('m').value),
+    e:            parseFloat(document.getElementById('e').value),
+    xy_extent:    parseFloat(document.getElementById('xy_extent').value)   * 1e-6,
+    z_extent:     parseFloat(document.getElementById('z_extent').value)    * 1e-6,
+    re:           parseInt  (document.getElementById('re').value),
+    nz:           parseInt  (document.getElementById('nz').value),
+    polarization: document.getElementById('polarization').value,
+  };
+}
+
+// ── 3D layout ─────────────────────────────────────────────────────────────────
+function make3DLayout() {
+  const ax = (title) => ({
+    title: { text: title, font: { size: 11, color: '#94a3b8' } },
+    tickfont: { size: 9, color: '#64748b' },
+    gridcolor: '#334155', showbackground: true, backgroundcolor: '#0f172a',
+    linecolor: '#334155', zerolinecolor: '#475569'
+  });
+  return {
+    paper_bgcolor: '#1e293b',
+    scene: {
+      bgcolor: '#0f172a',
+      xaxis: ax('X (µm)'), yaxis: ax('Y (µm)'), zaxis: ax('Z (µm)'),
+      aspectmode: 'data',
+      camera: { eye: { x: 1.6, y: 1.6, z: 1.0 } }
+    },
+    margin: { l: 0, r: 0, t: 20, b: 0 },
+    font: { color: '#94a3b8' }
+  };
+}
+
+function render3D(d) {
+  const colorscale = document.getElementById('colormap').value;
+  const isomin     = parseFloat(document.getElementById('isomin').value);
+  const opacity    = parseFloat(document.getElementById('opacity').value);
+  const isoCount   = parseInt(document.getElementById('isoCount').value);
+  const cb = { thickness: 14, len: 0.7, tickfont: { size: 9, color: '#94a3b8' } };
+
+  let trace;
+  if (renderMode === 'volume') {
+    trace = {
+      type: 'volume', x: d.x, y: d.y, z: d.z, value: d.v,
+      isomin, isomax: 1.0, opacity,
+      surface: { count: 17 }, colorscale, colorbar: cb,
+      hovertemplate: 'X: %{x:.3f} µm<br>Y: %{y:.3f} µm<br>Z: %{z:.3f} µm<br>I: %{value:.3f}<extra></extra>'
+    };
+  } else {
+    trace = {
+      type: 'isosurface', x: d.x, y: d.y, z: d.z, value: d.v,
+      isomin, isomax: 1.0, opacity: 0.65,
+      surface: { count: isoCount, fill: 0.8 },
+      caps: { x: { show: false }, y: { show: false }, z: { show: false } },
+      colorscale, colorbar: cb,
+      hovertemplate: 'X: %{x:.3f} µm<br>Y: %{y:.3f} µm<br>Z: %{z:.3f} µm<br>I: %{value:.3f}<extra></extra>'
+    };
+  }
+  document.getElementById('welcome').style.display = 'none';
+  Plotly.react('plot3d', [trace], make3DLayout(), { responsive: true });
+}
+
+// ── Calculate 3D ──────────────────────────────────────────────────────────────
+btnRun.addEventListener('click', async () => {
+  if (!pyodide) return;
+  btnRun.disabled = true;
+  btnRun.textContent = 'Calculating…';
+  setStatus('Running layer-by-layer computation…');
+  progressArea.style.display = 'block';
+
+  // Switch to focal tab
+  switchTab('focal');
+
+  const p = getParams();
+
+  try {
+    pyodide.globals.set('_p3d_json', JSON.stringify(p));
+    await pyodide.runPythonAsync(`
+import json as _json
+_pp  = _json.loads(_p3d_json)
+_wl  = _pp['wl'];   _NA = _pp['NA'];   _n = _pp['n']
+_m   = int(_pp['m']); _e = _pp['e']
+_xe  = _pp['xy_extent']; _ye = _pp['xy_extent']
+_ze  = _pp['z_extent']
+_re  = int(_pp['re']);   _pol = _pp['polarization']
+`);
+
+    const zSlices = linspace(-p.z_extent, p.z_extent, p.nz);
+    const x_um    = linspace(-p.xy_extent * 1e6, p.xy_extent * 1e6, p.re);
+    const y_um    = linspace(-p.xy_extent * 1e6, p.xy_extent * 1e6, p.re);
+    const z_um    = linspace(-p.z_extent  * 1e6, p.z_extent  * 1e6, p.nz);
+    const layers  = [];
+
+    for (let zi = 0; zi < p.nz; zi++) {
+      setProgress(zi, p.nz, `Computing layer ${zi + 1} / ${p.nz}  (z = ${(zSlices[zi] * 1e6).toFixed(2)} µm)`);
+      pyodide.globals.set('_z0_i', zSlices[zi]);
+      const layerJson = await pyodide.runPythonAsync(`
+import json as _json
+_res = compute_intensity(
+    wl=_wl, NA=_NA, n=_n, m=_m, e=_e, z0=_z0_i,
+    x_extent=_xe, y_extent=_ye, z_extent=_ze,
+    re=_re, polarization=_pol, plane='X-Y'
+)
+_json.dumps({'I': _res['I'], 'peak': _res['peak']})
+`);
+      layers.push(JSON.parse(layerJson));
+      await new Promise(r => setTimeout(r, 0));
+    }
+
+    const globalPeak = Math.max(...layers.map(l => l.peak));
+    setProgress(p.nz, p.nz, 'Building 3D volume…');
+
+    const xArr = [], yArr = [], zArr = [], vals = [];
+    for (let zi = 0; zi < p.nz; zi++) {
+      const scale = layers[zi].peak / globalPeak;
+      for (let yi = 0; yi < p.re; yi++) {
+        for (let xi = 0; xi < p.re; xi++) {
+          xArr.push(x_um[xi]); yArr.push(y_um[yi]); zArr.push(z_um[zi]);
+          vals.push(layers[zi].I[yi][xi] * scale);
+        }
+      }
+    }
+
+    lastVolumeData = { x: xArr, y: yArr, z: zArr, v: vals };
+    render3D(lastVolumeData);
+
+    progressArea.style.display = 'none';
+    setStatus(`Done — ${p.re}×${p.re}×${p.nz} grid · ${(xArr.length/1000).toFixed(1)}k points`, 'ok');
+  } catch (err) {
+    progressArea.style.display = 'none';
+    setStatus('Error: ' + err.message, 'error');
+    console.error(err);
+  }
+
+  btnRun.disabled = false;
+  btnRun.textContent = 'Calculate 3D';
+});
+</script>
+</body>
+</html>
